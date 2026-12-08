@@ -1,0 +1,35 @@
+[
+  {
+    "titulo": "Desenvolvedor Python Pleno",
+    "empresa": "EXEMPLO — Tech Interna",
+    "url": "https://exemplo.local/vaga/1",
+    "descricao": "Buscamos desenvolvedor Python para manter APIs REST em Flask, integracoes com banco SQL e deploy em ambiente Linux com Docker. Requisitos: Python, Flask, SQL, Linux, Git, Docker. Desejavel: Nginx e experiencia com suporte a usuarios internos.",
+    "cidade": "Garca",
+    "uf": "SP",
+    "modelo": "remote",
+    "senioridade": "pleno",
+    "fonte": "Exemplo"
+  },
+  {
+    "titulo": "Desenvolvedor Java Senior",
+    "empresa": "EXEMPLO — Banco Digital",
+    "url": "https://exemplo.local/vaga/2",
+    "descricao": "Desenvolvimento de microservicos em Java com Spring Boot, mensageria Kafka, Kubernetes e AWS. Requisitos: Java, Spring, Kubernetes, AWS, CI/CD, Terraform. Ingles avancado obrigatorio.",
+    "cidade": "Sao Paulo",
+    "uf": "SP",
+    "modelo": "hybrid",
+    "senioridade": "senior",
+    "fonte": "Exemplo"
+  },
+  {
+    "titulo": "Analista de Suporte Tecnico N2",
+    "empresa": "EXEMPLO — Provedor Regional",
+    "url": "https://exemplo.local/vaga/3",
+    "descricao": "Atendimento a usuarios, manutencao de computadores, redes TCP/IP, Windows Server e Active Directory. Desejavel Linux e shell script. Presencial em Garca.",
+    "cidade": "Garca",
+    "uf": "SP",
+    "modelo": "on-site",
+    "senioridade": "pleno",
+    "fonte": "Exemplo"
+  }
+]

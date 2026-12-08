@@ -1,0 +1,77 @@
+{
+  "_instrucoes": "Preencha seus dados. Cada habilidade tem nivel de 1 a 5. Cada bullet de experiencia pode ter tags com o nome exato de uma habilidade: e assim que o agente destaca o que a vaga pede.",
+
+  "nome": "SEU NOME COMPLETO",
+  "titulo_profissional": "Analista de Sistemas | Suporte | Automação com Python",
+  "email": "seu@email.com",
+  "telefone": "(00) 00000-0000",
+  "linkedin": "linkedin.com/in/seu-perfil",
+  "github": "github.com/seu-usuario",
+  "portfolio": "",
+
+  "localizacoes": [
+    { "cidade": "Sua Cidade", "uf": "SP" }
+  ],
+  "remoto_aceito": true,
+  "hibrido_aceito": true,
+  "presencial_aceito": true,
+  "mudanca_aceita": false,
+
+  "senioridade": "pleno",
+  "senioridades_aceitas": ["junior", "pleno"],
+
+  "cargos_alvo": [
+    "analista de sistemas",
+    "analista de suporte",
+    "analista de infraestrutura",
+    "desenvolvedor python",
+    "application support analyst",
+    "systems analyst",
+    "python developer"
+  ],
+
+  "fontes": ["remotive", "jobicy", "himalayas"],
+  "areas_en": ["devops", "sysadmin", "technical support", "customer support", "infrastructure"],
+  "termos_busca_en": ["application support", "systems analyst", "technical support", "python developer"],
+  "termos_busca": ["analista de sistemas", "analista de suporte", "analista de infraestrutura"],
+
+  "pesos": { "habilidades": 0.45, "cargo": 0.20, "senioridade": 0.15, "local": 0.20 },
+
+  "resumo": "Duas ou tres linhas sobre o que voce faz hoje e o que entrega.",
+
+  "habilidades": [
+    { "nome": "Python", "nivel": 4, "sinonimos": ["python3"] },
+    { "nome": "SQL", "nivel": 4, "sinonimos": ["mysql", "sqlite"] },
+    { "nome": "Linux", "nivel": 4, "sinonimos": ["ubuntu", "shell script"] },
+    { "nome": "Windows", "nivel": 4, "sinonimos": ["windows server"] },
+    { "nome": "Suporte técnico", "nivel": 4, "sinonimos": ["help desk", "service desk", "troubleshooting"] },
+    { "nome": "Redes", "nivel": 3, "sinonimos": ["tcp/ip", "vpn"] },
+    { "nome": "Git", "nivel": 4, "sinonimos": ["github"] },
+    { "nome": "APIs REST", "nivel": 3, "sinonimos": ["api", "rest api"] },
+    { "nome": "Excel", "nivel": 4, "sinonimos": ["planilhas"] },
+    { "nome": "Gestão de TI", "nivel": 3, "sinonimos": ["itil", "sla"] }
+  ],
+
+  "experiencias": [
+    {
+      "cargo": "Seu cargo",
+      "empresa": "Sua empresa",
+      "inicio": "Jan/2024",
+      "fim": "atual",
+      "bullets": [
+        {
+          "texto": "O que voce faz, com numero quando der (ex.: reduzi o tempo de implantacao em 30%).",
+          "tags": ["Python", "Suporte técnico"]
+        },
+        {
+          "texto": "Outra entrega concreta, com a tecnologia usada.",
+          "tags": ["SQL", "Linux"]
+        }
+      ]
+    }
+  ],
+
+  "formacao": ["Seu curso - Instituicao (ano)"],
+  "idiomas": ["Portugues - nativo", "Ingles - leitura tecnica"],
+  "certificacoes": ["Curso relevante - Instituicao (ano)"]
+}

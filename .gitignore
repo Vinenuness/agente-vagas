@@ -1,0 +1,15 @@
+# Dados pessoais (nunca versionar)
+perfil.json
+candidaturas.csv
+importadas.json
+
+# Saidas geradas
+resultados/
+curriculos/
+
+# Build
+dist/
+build/
+*.spec
+__pycache__/
+*.pyc

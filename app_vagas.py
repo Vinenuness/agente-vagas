@@ -6,11 +6,13 @@ Agente de Vagas — app desktop
 
 Janela local para acompanhar as vagas encontradas pelo agente:
 
-- lista as vagas aprovadas (corte de 65%) com nota, empresa e local
-- mostra o que você tem e o que falta para cada vaga
+- lista as vagas aprovadas (corte de 65%) com nota, empresa, local e fonte
+- mostra o que você tem, o que falta e o salário (quando o site informa)
 - abre a vaga no navegador, o currículo adaptado e a carta
 - marca a candidatura como enviada (grava em candidaturas.csv)
 - dispara uma busca nova sem sair do app
+- abre a busca pronta nos sites que não deixam ler a página (LinkedIn, Gupy,
+  Indeed, Catho) na cidade escolhida
 - liga a busca automática (Agendador do Windows) e a inicialização com o Windows
 
 Sem dependências externas (só a biblioteca padrão). Funciona rodando o .py ou
@@ -29,7 +31,7 @@ import threading
 import tkinter as tk
 import webbrowser
 from pathlib import Path
-from tkinter import messagebox, ttk
+from tkinter import filedialog, messagebox, ttk
 
 import agente_vagas as agente
 
@@ -39,8 +41,20 @@ ULTIMO = agente.RESULTADOS / "ultimo.json"
 REG_RUN = r"Software\Microsoft\Windows\CurrentVersion\Run"
 REG_NOME = "AgenteVagasApp"
 
-
 UFS = "AC AL AP AM BA CE DF ES GO MA MT MS MG PA PB PR PE PI RJ RN RS RO RR SC SP SE TO".split()
+
+# paleta
+FUNDO = "#f4f6fa"
+CARTAO = "#ffffff"
+BORDA = "#e2e7ef"
+TEXTO = "#1c2430"
+SUAVE = "#6b7686"
+AZUL = "#1f6feb"
+AZUL_ESCURO = "#1758c0"
+LINHA_PAR = "#ffffff"
+LINHA_IMPAR = "#f8fafd"
+VERDE = "#137a3a"
+AMBAR = "#9a6a00"
 
 
 class ArgsBusca:
@@ -53,6 +67,7 @@ class ArgsBusca:
         self.cidade = cidade
         self.uf = uf
         self.modelo = modelo
+        self.sem_br = False
         self.comando = None
         self.loop = 0
         self.ciclos = 0
@@ -116,98 +131,206 @@ def abrir(caminho) -> None:
         webbrowser.open(alvo.as_uri())
 
 
+def _cor_da_nota(nota: int) -> str:
+    if nota >= 80:
+        return VERDE
+    if nota >= 70:
+        return "#17607a"
+    return AMBAR
+
+
 class App(tk.Tk):
     def __init__(self):
         super().__init__()
-        self.title("Agente de Vagas — Vinicius Nunes da Silva")
-        self.geometry("1000x620")
-        self.minsize(840, 520)
+        self.title("Agente de Vagas")
+        self.geometry("1180x760")
+        self.minsize(980, 620)
+        self.configure(bg=FUNDO)
         self.vagas = []
         self.status = {}
 
+        self._estilos()
         self._montar()
         self._garantir_perfil()
         self.recarregar()
 
-    def recarregar_filtros(self):
-        cidade, uf, modelo = self._preferencias()
-        self.var_cidade.set(cidade)
-        self.var_uf.set(uf)
-        self.var_modelo.set(modelo)
+    # ---------------------------------------------------------------- estilo
+    def _estilos(self):
+        estilo = ttk.Style(self)
+        try:
+            estilo.theme_use("clam")
+        except tk.TclError:
+            pass
+        estilo.configure(".", background=FUNDO, foreground=TEXTO, font=("Segoe UI", 10))
+        estilo.configure("TFrame", background=FUNDO)
+        estilo.configure("Cartao.TFrame", background=CARTAO)
+        estilo.configure("TLabel", background=FUNDO, foreground=TEXTO)
+        estilo.configure("Cartao.TLabel", background=CARTAO, foreground=TEXTO)
+        estilo.configure("Titulo.TLabel", font=("Segoe UI Semibold", 19), foreground=TEXTO)
+        estilo.configure("Sub.TLabel", font=("Segoe UI", 9), foreground=SUAVE)
+        estilo.configure("Campo.TLabel", font=("Segoe UI", 9), foreground=SUAVE)
+        estilo.configure("Vaga.TLabel", font=("Segoe UI Semibold", 13), background=CARTAO,
+                         foreground=TEXTO)
+        estilo.configure("Meta.TLabel", font=("Segoe UI", 9), background=CARTAO, foreground=SUAVE)
+        estilo.configure("Secao.TLabel", font=("Segoe UI Semibold", 9), background=CARTAO,
+                         foreground=SUAVE)
+        estilo.configure("TButton", padding=(12, 6), background=CARTAO, foreground=TEXTO,
+                         borderwidth=1, focusthickness=0, relief="flat")
+        estilo.map("TButton",
+                   background=[("active", "#eef3fb"), ("pressed", "#e3ebf7")],
+                   bordercolor=[("!disabled", BORDA)])
+        estilo.configure("Primario.TButton", padding=(16, 8), background=AZUL,
+                         foreground="white", borderwidth=0)
+        estilo.map("Primario.TButton",
+                   background=[("active", AZUL_ESCURO), ("pressed", AZUL_ESCURO),
+                               ("disabled", "#9db8e6")])
+        estilo.configure("Acao.TButton", padding=(12, 7))
+        estilo.configure("TEntry", padding=(8, 6), fieldbackground=CARTAO, bordercolor=BORDA,
+                         lightcolor=BORDA, darkcolor=BORDA)
+        estilo.configure("TCombobox", padding=(6, 5), fieldbackground=CARTAO, bordercolor=BORDA,
+                         arrowcolor=SUAVE)
+        estilo.configure("Treeview", background=CARTAO, fieldbackground=CARTAO, borderwidth=0,
+                         rowheight=34, font=("Segoe UI", 10))
+        estilo.configure("Treeview.Heading", font=("Segoe UI Semibold", 9), background="#eef2f8",
+                         foreground=SUAVE, relief="flat", padding=(8, 8))
+        estilo.map("Treeview.Heading", background=[("active", "#e6ecf6")])
+        estilo.map("Treeview", background=[("selected", "#dbe8ff")],
+                   foreground=[("selected", TEXTO)])
+        estilo.configure("TCheckbutton", background=FUNDO, foreground=SUAVE)
+        estilo.configure("TSeparator", background=BORDA)
 
     # ---------------------------------------------------------------- layout
     def _montar(self):
-        topo = ttk.Frame(self, padding=(14, 12, 14, 6))
+        topo = ttk.Frame(self, padding=(22, 18, 22, 10))
         topo.pack(fill="x")
 
-        ttk.Label(topo, text="Vagas compatíveis", font=("Segoe UI", 15, "bold")).pack(side="left")
-        self.lbl_info = ttk.Label(topo, text="", foreground="#666")
-        self.lbl_info.pack(side="left", padx=12)
+        titulos = ttk.Frame(topo)
+        titulos.pack(side="left", fill="y")
+        ttk.Label(titulos, text="Agente de Vagas", style="Titulo.TLabel").pack(anchor="w")
+        self.lbl_sub = ttk.Label(titulos, text="", style="Sub.TLabel")
+        self.lbl_sub.pack(anchor="w", pady=(2, 0))
 
-        self.btn_buscar = ttk.Button(topo, text="Buscar agora", command=self.buscar)
+        acoes = ttk.Frame(topo)
+        acoes.pack(side="right", anchor="n")
+        self.btn_buscar = ttk.Button(acoes, text="Buscar agora", style="Primario.TButton",
+                                     command=self.buscar)
         self.btn_buscar.pack(side="right")
-        ttk.Button(topo, text="Abrir painel", command=lambda: abrir(PAINEL)).pack(side="right", padx=6)
-        ttk.Button(topo, text="Editar perfil", command=lambda: abrir(agente.PERFIL_PATH)).pack(side="right", padx=6)
-        ttk.Button(topo, text="Importar currículo", command=self.importar_curriculo).pack(side="right", padx=6)
-        ttk.Button(topo, text="Busca a cada 4h", command=self.agendar).pack(side="right", padx=6)
+        ttk.Button(acoes, text="Importar currículo",
+                   command=self.importar_curriculo).pack(side="right", padx=6)
+        ttk.Button(acoes, text="Editar perfil",
+                   command=lambda: abrir(agente.PERFIL_PATH)).pack(side="right", padx=(0, 6))
+        ttk.Button(acoes, text="Abrir painel",
+                   command=lambda: abrir(PAINEL)).pack(side="right", padx=(0, 6))
 
-        filtros = ttk.Frame(self, padding=(14, 0, 14, 6))
-        filtros.pack(fill="x")
+        # barra de filtros em um cartão
+        barra = ttk.Frame(self, padding=(22, 0, 22, 12))
+        barra.pack(fill="x")
+        cartao_filtro = tk.Frame(barra, bg=CARTAO, highlightbackground=BORDA, highlightthickness=1)
+        cartao_filtro.pack(fill="x")
+        interno = ttk.Frame(cartao_filtro, style="Cartao.TFrame", padding=(14, 10))
+        interno.pack(fill="x")
+
         cidade, uf, modelo = self._preferencias()
-        ttk.Label(filtros, text="Onde:").pack(side="left")
+        ttk.Label(interno, text="ONDE", style="Campo.TLabel").pack(side="left", padx=(0, 6))
         self.var_cidade = tk.StringVar(value=cidade)
-        ttk.Entry(filtros, textvariable=self.var_cidade, width=24).pack(side="left", padx=(4, 6))
+        ttk.Entry(interno, textvariable=self.var_cidade, width=24,
+                  font=("Segoe UI", 10)).pack(side="left")
         self.var_uf = tk.StringVar(value=uf)
-        ttk.Combobox(filtros, textvariable=self.var_uf, values=[""] + UFS, width=4,
-                     state="readonly").pack(side="left")
-        ttk.Label(filtros, text="Modelo:").pack(side="left", padx=(14, 4))
+        ttk.Combobox(interno, textvariable=self.var_uf, values=[""] + UFS, width=4,
+                     state="readonly").pack(side="left", padx=(6, 0))
+        ttk.Label(interno, text="MODELO", style="Campo.TLabel").pack(side="left", padx=(18, 6))
         self.var_modelo = tk.StringVar(value=modelo)
-        ttk.Combobox(filtros, textvariable=self.var_modelo, width=12, state="readonly",
+        ttk.Combobox(interno, textvariable=self.var_modelo, width=12, state="readonly",
                      values=["Todos", "Remoto", "Híbrido", "Presencial"]).pack(side="left")
-        ttk.Label(filtros, text="(aplicado na busca e salvo no perfil)",
-                  foreground="#7c8798").pack(side="left", padx=10)
 
-        meio = ttk.Frame(self, padding=(14, 0, 14, 0))
-        meio.pack(fill="both", expand=True)
+        self.btn_sites = ttk.Button(interno, text="Abrir buscas nos sites ▾",
+                                    command=self._menu_sites)
+        self.btn_sites.pack(side="right")
+        ttk.Button(interno, text="Busca a cada 4h",
+                   command=self.agendar).pack(side="right", padx=(0, 6))
 
-        colunas = ("nota", "vaga", "empresa", "local", "status")
-        self.tabela = ttk.Treeview(meio, columns=colunas, show="headings", height=14, selectmode="browse")
-        for col, texto, largura in (
-            ("nota", "%", 52), ("vaga", "Vaga", 380),
-            ("empresa", "Empresa", 220), ("local", "Local", 180), ("status", "Status", 100),
+        # tabela
+        corpo = ttk.Frame(self, padding=(22, 0, 22, 0))
+        corpo.pack(fill="both", expand=True)
+        moldura = tk.Frame(corpo, bg=CARTAO, highlightbackground=BORDA, highlightthickness=1)
+        moldura.pack(fill="both", expand=True)
+
+        colunas = ("nota", "vaga", "empresa", "local", "fonte", "status")
+        self.tabela = ttk.Treeview(moldura, columns=colunas, show="headings",
+                                   selectmode="browse")
+        for col, texto, largura, ancora in (
+            ("nota", "MATCH", 80, "center"),
+            ("vaga", "VAGA", 400, "w"),
+            ("empresa", "EMPRESA", 230, "w"),
+            ("local", "LOCAL", 170, "w"),
+            ("fonte", "FONTE", 110, "w"),
+            ("status", "STATUS", 110, "w"),
         ):
             self.tabela.heading(col, text=texto)
-            self.tabela.column(col, width=largura, anchor="center" if col == "nota" else "w")
-        self.tabela.pack(side="left", fill="both", expand=True)
+            self.tabela.column(col, width=largura, anchor=ancora)
+        self.tabela.tag_configure("par", background=LINHA_PAR)
+        self.tabela.tag_configure("impar", background=LINHA_IMPAR)
+        self.tabela.pack(side="left", fill="both", expand=True, padx=(1, 0), pady=1)
         self.tabela.bind("<<TreeviewSelect>>", lambda _e: self.mostrar_detalhe())
+        barra_rolagem = ttk.Scrollbar(moldura, orient="vertical", command=self.tabela.yview)
+        barra_rolagem.pack(side="left", fill="y")
+        self.tabela.configure(yscrollcommand=barra_rolagem.set)
 
-        barra = ttk.Scrollbar(meio, orient="vertical", command=self.tabela.yview)
-        barra.pack(side="left", fill="y")
-        self.tabela.configure(yscrollcommand=barra.set)
+        # detalhe
+        area = ttk.Frame(self, padding=(22, 12, 22, 0))
+        area.pack(fill="x")
+        self.detalhe = tk.Frame(area, bg=CARTAO, highlightbackground=BORDA, highlightthickness=1)
+        self.detalhe.pack(fill="x")
+        dentro = ttk.Frame(self.detalhe, style="Cartao.TFrame", padding=(18, 14, 14, 14))
+        dentro.pack(fill="x")
 
-        detalhe = ttk.Frame(self, padding=(14, 10, 14, 10))
-        detalhe.pack(fill="x")
+        texto = ttk.Frame(dentro, style="Cartao.TFrame")
+        texto.pack(side="left", fill="both", expand=True)
+        self.lbl_vaga = ttk.Label(texto, text="Selecione uma vaga", style="Vaga.TLabel")
+        self.lbl_vaga.pack(anchor="w")
+        self.lbl_meta = ttk.Label(texto, text="A lista mostra só o que passa do corte de 65%.",
+                                  style="Meta.TLabel")
+        self.lbl_meta.pack(anchor="w", pady=(2, 8))
+        self.lbl_tem = ttk.Label(texto, text="", style="Cartao.TLabel", wraplength=760,
+                                 justify="left")
+        self.lbl_tem.pack(anchor="w")
+        self.lbl_falta = ttk.Label(texto, text="", style="Cartao.TLabel", wraplength=760,
+                                   justify="left")
+        self.lbl_falta.pack(anchor="w", pady=(2, 0))
 
-        self.txt = tk.Text(detalhe, height=7, wrap="word", relief="flat", background="#f7f9fc",
-                           font=("Segoe UI", 10), padx=10, pady=8)
-        self.txt.pack(side="left", fill="both", expand=True)
-        self.txt.configure(state="disabled")
+        botoes = ttk.Frame(dentro, style="Cartao.TFrame")
+        botoes.pack(side="right", anchor="n")
+        ttk.Button(botoes, text="Abrir vaga", style="Primario.TButton",
+                   command=self.abrir_vaga).pack(fill="x")
+        ttk.Button(botoes, text="Currículo", style="Acao.TButton",
+                   command=self.abrir_curriculo).pack(fill="x", pady=(6, 0))
+        ttk.Button(botoes, text="Carta", style="Acao.TButton",
+                   command=self.abrir_carta).pack(fill="x", pady=(6, 0))
+        ttk.Button(botoes, text="Marcar enviada", style="Acao.TButton",
+                   command=self.marcar_enviada).pack(fill="x", pady=(6, 0))
 
-        acoes = ttk.Frame(detalhe)
-        acoes.pack(side="left", fill="y", padx=(10, 0))
-        ttk.Button(acoes, text="Abrir vaga", command=self.abrir_vaga).pack(fill="x", pady=2)
-        ttk.Button(acoes, text="Currículo", command=self.abrir_curriculo).pack(fill="x", pady=2)
-        ttk.Button(acoes, text="Carta", command=self.abrir_carta).pack(fill="x", pady=2)
-        ttk.Button(acoes, text="Marcar enviada", command=self.marcar_enviada).pack(fill="x", pady=2)
-
-        rodape = ttk.Frame(self, padding=(14, 0, 14, 12))
+        rodape = ttk.Frame(self, padding=(22, 10, 22, 14))
         rodape.pack(fill="x")
-        self.lbl_log = ttk.Label(rodape, text="", foreground="#555")
+        self.lbl_log = ttk.Label(rodape, text="", style="Sub.TLabel")
         self.lbl_log.pack(side="left")
-
         self.var_startup = tk.BooleanVar(value=self.esta_no_startup())
         ttk.Checkbutton(rodape, text="Abrir com o Windows", variable=self.var_startup,
                         command=self.alternar_startup).pack(side="right")
+
+    def _menu_sites(self):
+        """Sites que bloqueiam leitura automática: abre a busca pronta no navegador."""
+        try:
+            perfil = json.loads(agente.PERFIL_PATH.read_text(encoding="utf-8"))
+        except Exception:
+            perfil = {}
+        cidade, uf = self.var_cidade.get().strip(), self.var_uf.get().strip()
+        menu = tk.Menu(self, tearoff=0, font=("Segoe UI", 10))
+        for nome, url in agente.links_busca_manual(perfil, cidade, uf):
+            menu.add_command(label=f"{nome} — {cidade or uf}".strip(" —"),
+                             command=lambda u=url: webbrowser.open(u))
+        x = self.btn_sites.winfo_rootx()
+        y = self.btn_sites.winfo_rooty() + self.btn_sites.winfo_height()
+        menu.tk_popup(x, y)
 
     def _garantir_perfil(self):
         if agente.PERFIL_PATH.exists():
@@ -236,21 +359,36 @@ class App(tk.Tk):
         self.status = carregar_status()
         self.tabela.delete(*self.tabela.get_children())
 
-        for vaga in self.vagas:
+        for indice, vaga in enumerate(self.vagas):
             chave = (vaga.get("titulo", "").strip(), vaga.get("empresa", "").strip())
-            local = " / ".join(x for x in (vaga.get("cidade"), vaga.get("uf")) if x) or "-"
+            local = " / ".join(x for x in (vaga.get("cidade"), vaga.get("uf")) if x) or "remoto"
+            nota = vaga["avaliacao"]["compatibilidade"]
             self.tabela.insert(
                 "", "end", iid=str(id(vaga)),
-                values=(f"{vaga['avaliacao']['compatibilidade']}%", vaga.get("titulo", ""),
-                        vaga.get("empresa", ""), local, self.status.get(chave, "pendente")),
+                values=(f"{nota}%", vaga.get("titulo", ""), vaga.get("empresa", ""),
+                        local, vaga.get("fonte", ""), self.status.get(chave, "pendente")),
+                tags=("par" if indice % 2 == 0 else "impar",),
             )
+
+        try:
+            perfil = json.loads(agente.PERFIL_PATH.read_text(encoding="utf-8"))
+        except Exception:
+            perfil = {}
+        nome = perfil.get("nome") or "seu perfil"
+        quando = ""
         if ULTIMO.exists():
-            quando = dt.datetime.fromtimestamp(ULTIMO.stat().st_mtime)
-            self.lbl_info.config(
-                text=f"{len(self.vagas)} vaga(s) · última busca {quando:%d/%m %H:%M}")
-        else:
-            self.lbl_info.config(text="nenhuma busca ainda")
+            quando = dt.datetime.fromtimestamp(ULTIMO.stat().st_mtime).strftime("%d/%m às %H:%M")
+        quantidade = len(self.vagas)
+        self.lbl_sub.config(
+            text=f"{nome} · {quantidade} vaga(s) acima de 65%"
+                 + (f" · última busca {quando}" if quando else " · nenhuma busca ainda"))
         self.limpar_detalhe()
+
+    def recarregar_filtros(self):
+        cidade, uf, modelo = self._preferencias()
+        self.var_cidade.set(cidade)
+        self.var_uf.set(uf)
+        self.var_modelo.set(modelo)
 
     def vaga_selecionada(self):
         sel = self.tabela.selection()
@@ -262,10 +400,10 @@ class App(tk.Tk):
         return None
 
     def limpar_detalhe(self):
-        self.txt.configure(state="normal")
-        self.txt.delete("1.0", "end")
-        self.txt.insert("1.0", "Selecione uma vaga para ver o que falta e abrir o currículo adaptado.")
-        self.txt.configure(state="disabled")
+        self.lbl_vaga.config(text="Selecione uma vaga")
+        self.lbl_meta.config(text="A lista mostra só o que passa do corte de 65%.")
+        self.lbl_tem.config(text="")
+        self.lbl_falta.config(text="")
 
     def mostrar_detalhe(self):
         vaga = self.vaga_selecionada()
@@ -275,20 +413,19 @@ class App(tk.Tk):
         av = vaga["avaliacao"]
         chave = (vaga.get("titulo", "").strip(), vaga.get("empresa", "").strip())
         local = " / ".join(x for x in (vaga.get("cidade"), vaga.get("uf")) if x) or "não informado"
-        texto = (
-            f"{av['compatibilidade']}% — {vaga.get('titulo', '')}\n"
-            f"{vaga.get('empresa', '')} · {vaga.get('fonte', '')} · {local} · {vaga.get('modelo') or '-'}\n\n"
-            f"Você tem: {', '.join(av['cobertas']) or 'nada detectado'}\n"
-            f"Falta: {', '.join(av['faltando']) or 'nada relevante'}\n\n"
-            f"Status: {self.status.get(chave, 'pendente')}\n"
-            f"{vaga.get('url', '')}"
-        )
-        self.txt.configure(state="normal")
-        self.txt.delete("1.0", "end")
-        self.txt.insert("1.0", texto)
-        self.txt.configure(state="disabled")
+        partes = [vaga.get("empresa") or "Empresa não informada", local,
+                  vaga.get("modelo") or "-", vaga.get("fonte") or ""]
+        if vaga.get("salario"):
+            partes.append(vaga["salario"])
+        partes.append(f"status: {self.status.get(chave, 'pendente')}")
+        self.lbl_vaga.config(text=f"{vaga.get('titulo', '')}  ·  {av['compatibilidade']}%")
+        self.lbl_meta.config(text="  ·  ".join(p for p in partes if p))
+        tem = ", ".join(av["cobertas"][:12]) or "nada detectado no texto da vaga"
+        falta = ", ".join(av["faltando"][:10]) or "nada relevante"
+        self.lbl_tem.config(text=f"Você tem:  {tem}")
+        self.lbl_falta.config(text=f"Falta:  {falta}")
 
-    # ---------------------------------------------------------------- acoes
+    # ---------------------------------------------------------------- filtros
     def _preferencias(self) -> tuple:
         try:
             perfil = json.loads(agente.PERFIL_PATH.read_text(encoding="utf-8"))
@@ -324,10 +461,11 @@ class App(tk.Tk):
         except Exception as exc:
             messagebox.showwarning("Perfil", f"Não consegui salvar o filtro no perfil: {exc}")
 
+    # ---------------------------------------------------------------- busca
     def buscar(self):
         self._salvar_preferencias()
-        self.btn_buscar.configure(state="disabled")
-        self.lbl_log.config(text="Buscando vagas... isso leva uns 30 segundos.")
+        self.btn_buscar.configure(state="disabled", text="Buscando...")
+        self.lbl_log.config(text="Buscando vagas nos sites; isso leva de 30 a 90 segundos.")
         threading.Thread(target=self._buscar_thread, daemon=True).start()
 
     def _buscar_thread(self):
@@ -346,17 +484,19 @@ class App(tk.Tk):
         self.after(0, lambda: self._fim_busca(ok, saida))
 
     def _fim_busca(self, ok: bool, saida: str):
-        self.btn_buscar.configure(state="normal")
+        self.btn_buscar.configure(state="normal", text="Buscar agora")
         self.recarregar()
         if ok:
-            self.lbl_log.config(text=f"Busca concluída — {saida.count('[NOVA]')} vaga(s) nova(s).")
+            novas = saida.count("[NOVA]")
+            total = len(self.vagas)
+            self.lbl_log.config(
+                text=f"Busca concluída · {total} vaga(s) aprovada(s) · {novas} nova(s)."
+                     " Clique numa linha para ver os detalhes.")
         else:
             self.lbl_log.config(text="A busca não concluiu.")
             messagebox.showwarning("Busca", saida[-900:] or "sem detalhes")
 
     def importar_curriculo(self):
-        from tkinter import filedialog
-
         arquivo = filedialog.askopenfilename(
             title="Escolha seu currículo",
             filetypes=[("Currículos", "*.pdf *.docx *.txt *.md"), ("Todos", "*.*")],
@@ -477,6 +617,11 @@ def _autoteste() -> int:
         linhas.append(f"tk=ERRO {exc}")
     linhas.append(f"perfil_modelo={agente.MODELO_PERFIL.exists()}")
     linhas.append(f"exemplos={agente.EXEMPLOS.exists()}")
+    try:
+        import fontes_br  # noqa: F401
+        linhas.append("fontes_br=ok")
+    except Exception as exc:
+        linhas.append(f"fontes_br=ERRO {exc}")
     linhas.append(f"base={agente.BASE}")
     Path("selftest.txt").write_text("\n".join(linhas), encoding="utf-8")
     return 0 if all("ERRO" not in l for l in linhas) else 1

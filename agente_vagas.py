@@ -31,7 +31,7 @@ import time
 import unicodedata
 from datetime import datetime
 from pathlib import Path
-from urllib.parse import urlencode
+from urllib.parse import quote, urlencode
 from urllib.request import Request, urlopen
 
 
@@ -413,7 +413,11 @@ def pontuar_cargo(vaga: dict, perfil: dict) -> float:
         comparaveis = distintivas_vaga or titulo_vaga
         comuns = base & comparaveis
         nota = len(comuns) / len(base)
-        if base <= comparaveis:
+        if not distintivas_vaga:
+            # titulo so com palavra generica ("Analista P&O", "Analista"):
+            # nao pode valer como se fosse da sua area
+            nota = min(nota, 0.35)
+        elif base <= comparaveis:
             nota = max(nota, 0.95)
         # mesma familia de trabalho (ex.: service desk ~ suporte) vale como cargo
         if conceitos_vaga & conceitos_cargo(alvo_tokens):
@@ -938,6 +942,10 @@ def gerar_painel(perfil: dict, vagas: list, corte: int) -> Path:
   .vazio {{ background:#fff; border:1px dashed #cbd5e1; border-radius:12px; padding:28px;
             text-align:center; color:#64748b; }}
   footer {{ max-width:940px; margin:26px auto 0; color:#7c8798; font-size:11.5px; }}
+  .sites {{ max-width:940px; margin:26px auto 0; background:#fff; border:1px solid #e5eaf3;
+            border-radius:12px; padding:18px 20px; box-shadow:0 1px 3px rgba(16,24,40,.06); }}
+  .sites h2 {{ font-size:15px; margin:0 0 4px; }}
+  .sites p {{ color:#667085; font-size:12.5px; margin:0 0 12px; }}
 </style></head><body>
   <header>
     <h1>Vagas compatíveis</h1>
@@ -947,6 +955,11 @@ def gerar_painel(perfil: dict, vagas: list, corte: int) -> Path:
   <main>
     {''.join(cards) if cards else "<div class='vazio'>Nenhuma vaga atingiu o corte. Rode de novo com --min mais baixo ou amplie os termos de busca.</div>"}
   </main>
+  <section class="sites">
+    <h2>Procurar mais em</h2>
+    <p>Esses sites não liberam leitura automática, então o agente não coleta deles. A busca já está filtrada para {esc((perfil.get('localizacoes') or [{}])[0].get('cidade', '') or 'sua região')}:</p>
+    <div class="acoes">{''.join(f"<a class='btn leve' href='{esc(url)}' target='_blank' rel='noopener'>{esc(nome)}</a>" for nome, url in links_busca_manual(perfil))}</div>
+  </section>
   <footer>O envio da candidatura é feito por você, no site da vaga. O agente não faz login nem envia formulários.</footer>
 </body></html>"""
     destino = RESULTADOS / "painel.html"
@@ -978,6 +991,39 @@ def passa_no_local(vaga: dict, perfil: dict) -> bool:
     if not cidades and not ufs:
         return True
     return norm(vaga.get("cidade", "")) in cidades or norm(vaga.get("uf", "")) in ufs
+
+
+def local_de_busca(perfil: dict) -> tuple:
+    locais = perfil.get("localizacoes") or []
+    if not locais:
+        return "", ""
+    return (locais[0].get("cidade") or "").strip(), (locais[0].get("uf") or "").strip().upper()
+
+
+def links_busca_manual(perfil: dict, cidade: str = "", uf: str = "") -> list:
+    """Buscas prontas nos sites que não deixam ler a página sozinho."""
+    termos = perfil.get("termos_busca") or perfil.get("termos_busca_en") or [""]
+    termo = termos[0]
+    cidade = cidade or local_de_busca(perfil)[0]
+    uf = uf or local_de_busca(perfil)[1]
+    local = ", ".join(x for x in (cidade, uf, "Brasil") if x)
+    q = lambda texto: quote(str(texto), safe="")
+    info_cidade = slug_cidade_br(cidade, uf)
+    return [
+        ("LinkedIn", f"https://www.linkedin.com/jobs/search/?keywords={q(termo)}"
+                     f"&location={q(local)}&f_TPR=r604800"),
+        ("Gupy", f"https://portal.gupy.io/jobs?search={q(termo)}"),
+        ("Indeed", f"https://br.indeed.com/jobs?q={q(termo)}&l={q(local)}&fromage=7"),
+        ("Catho", f"https://www.catho.com.br/vagas/{slug(termo)}/{slug(cidade)}-{uf.lower()}/"),
+        ("Vagas.com", f"https://www.vagas.com.br/vagas-de-{slug(termo)}-em-{slug(cidade)}"),
+        ("InfoJobs", f"https://www.infojobs.com.br/{info_cidade}.aspx?palabra={q(termo)}"),
+        ("BNE", f"https://www.bne.com.br/vagas-de-emprego-em-{slug(cidade)}-{uf.lower()}"),
+    ]
+
+
+def slug_cidade_br(cidade: str, uf: str) -> str:
+    base = slug(cidade)
+    return f"vagas-de-emprego-em-{base},-{uf.lower()}" if base and uf else (base or "vagas-de-emprego")
 
 
 def aplicar_filtros(perfil: dict, args) -> dict:
@@ -1027,6 +1073,22 @@ def executar(args) -> None:
                 encontradas = BUSCADORES[fonte](termo, args.limite)
                 print(f"  {fonte} / '{termo}': {len(encontradas)} vaga(s)")
                 vagas_brutas.extend(encontradas)
+
+        cidade, uf = local_de_busca(perfil)
+        if getattr(args, "sem_br", False):
+            print("Fontes do Brasil desligadas (--sem-br).")
+        elif cidade or uf:
+            try:
+                from fontes_br import buscar_brasil
+                print(f"Buscando no Brasil em {cidade or uf} (InfoJobs, BNE)...")
+                do_brasil = buscar_brasil(perfil.get("termos_busca") or termos,
+                                          cidade, uf, limite=args.limite, log=print)
+                print(f"  Brasil: {len(do_brasil)} vaga(s)")
+                vagas_brutas.extend(do_brasil)
+            except Exception as exc:  # site fora do ar nao pode derrubar a busca
+                print(f"  [aviso] fontes brasileiras falharam: {exc}")
+        else:
+            print("Sem cidade/UF no perfil: buscando so nas fontes internacionais.")
 
     importadas = carregar_importadas()
     if importadas:
@@ -1192,6 +1254,8 @@ def principal() -> None:
     parser.add_argument("--offline", action="store_true", help="usa as vagas de exemplo, sem internet")
     parser.add_argument("--cidade", default="", help="cidade onde voce quer a vaga (ex.: Garca)")
     parser.add_argument("--uf", default="", help="UF da vaga (ex.: SP)")
+    parser.add_argument("--sem-br", action="store_true",
+                        help="nao busca no InfoJobs e no BNE")
     parser.add_argument("--modelo", default="",
                         choices=["", "todos", "remoto", "hibrido", "presencial"],
                         help="modelo de trabalho aceito")

@@ -28,13 +28,39 @@ Sem conta, sem login, sem mandar seu currículo para servidor nenhum. Roda no se
 
 | | |
 |---|---|
-| 🔍 **Busca** | Varre as APIs públicas de **Remotive**, **Jobicy** e **Himalayas** com os termos do seu perfil |
+| 🔍 **Busca** | Varre as APIs públicas de **Remotive**, **Jobicy** e **Himalayas** e, no Brasil, **InfoJobs** e **BNE** na sua cidade |
 | 🎯 **Pontua** | Nota de 0 a 100 por vaga; você só vê o que passa do corte (65% padrão) |
 | 🧩 **Mostra a lacuna** | “Falta: Docker, TypeScript” — vira sua lista de estudo antes da entrevista |
 | 📄 **Adapta o currículo** | As competências que a vaga pede sobem para o topo; os bullets mais relevantes também |
 | ✉️ **Escreve a carta** | Carta curta usando uma experiência real do seu perfil |
 | 🗂️ **Painel + CSV** | Um HTML com a fila e um `candidaturas.csv` para controlar o que já enviou |
 | ⏰ **Roda sozinho** | Busca a cada 4h no Windows e marca `[NOVA]` só no que apareceu desde a última vez |
+
+## 🖥️ O app
+
+![App do Agente de Vagas](docs/app.png)
+
+A lista mostra nota, empresa, local, fonte e status. Ao selecionar uma vaga:
+
+- **Você tem / Falta** — o que da vaga você cobre e o que é lacuna de estudo
+- **Abrir vaga**, **Currículo** (HTML adaptado, pronto para imprimir em PDF), **Carta**
+- **Marcar enviada** — grava em `candidaturas.csv`
+
+No topo ficam o filtro de local e o botão **Abrir buscas nos sites**, com a busca
+já filtrada para sua cidade em LinkedIn, Gupy, Indeed, Catho, Vagas.com, InfoJobs e BNE.
+
+## 🌎 Onde ele busca
+
+| Fonte | Como | Cobre |
+|---|---|---|
+| Remotive, Jobicy, Himalayas | API pública | vagas remotas internacionais |
+| **InfoJobs** | leitura da página pública | vagas por cidade e palavra-chave, com salário |
+| **BNE** | leitura da página pública (JSON-LD) | vagas presenciais na sua cidade |
+| LinkedIn, Gupy, Indeed, Catho, Vagas.com | — | **não** liberam leitura automática: o app abre a busca pronta no navegador |
+
+LinkedIn responde `429`, Indeed `403` e a API pública da Gupy foi desligada. Para
+elas o caminho é o botão **Abrir buscas nos sites** — e, se quiser pontuar uma vaga
+dali, cole o texto com o comando `importar`.
 
 ## 🧠 Como a nota é calculada
 

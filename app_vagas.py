@@ -40,13 +40,19 @@ REG_RUN = r"Software\Microsoft\Windows\CurrentVersion\Run"
 REG_NOME = "AgenteVagasApp"
 
 
+UFS = "AC AL AP AM BA CE DF ES GO MA MT MS MG PA PB PR PE PI RJ RN RS RO RR SC SP SE TO".split()
+
+
 class ArgsBusca:
     """Os mesmos campos que o CLI usa, para chamar executar() no processo."""
 
-    def __init__(self, minimo=65, limite=20, offline=False):
+    def __init__(self, minimo=65, limite=20, offline=False, cidade="", uf="", modelo=""):
         self.min = minimo
         self.limite = limite
         self.offline = offline
+        self.cidade = cidade
+        self.uf = uf
+        self.modelo = modelo
         self.comando = None
         self.loop = 0
         self.ciclos = 0
@@ -123,6 +129,12 @@ class App(tk.Tk):
         self._garantir_perfil()
         self.recarregar()
 
+    def recarregar_filtros(self):
+        cidade, uf, modelo = self._preferencias()
+        self.var_cidade.set(cidade)
+        self.var_uf.set(uf)
+        self.var_modelo.set(modelo)
+
     # ---------------------------------------------------------------- layout
     def _montar(self):
         topo = ttk.Frame(self, padding=(14, 12, 14, 6))
@@ -138,6 +150,22 @@ class App(tk.Tk):
         ttk.Button(topo, text="Editar perfil", command=lambda: abrir(agente.PERFIL_PATH)).pack(side="right", padx=6)
         ttk.Button(topo, text="Importar currículo", command=self.importar_curriculo).pack(side="right", padx=6)
         ttk.Button(topo, text="Busca a cada 4h", command=self.agendar).pack(side="right", padx=6)
+
+        filtros = ttk.Frame(self, padding=(14, 0, 14, 6))
+        filtros.pack(fill="x")
+        cidade, uf, modelo = self._preferencias()
+        ttk.Label(filtros, text="Onde:").pack(side="left")
+        self.var_cidade = tk.StringVar(value=cidade)
+        ttk.Entry(filtros, textvariable=self.var_cidade, width=24).pack(side="left", padx=(4, 6))
+        self.var_uf = tk.StringVar(value=uf)
+        ttk.Combobox(filtros, textvariable=self.var_uf, values=[""] + UFS, width=4,
+                     state="readonly").pack(side="left")
+        ttk.Label(filtros, text="Modelo:").pack(side="left", padx=(14, 4))
+        self.var_modelo = tk.StringVar(value=modelo)
+        ttk.Combobox(filtros, textvariable=self.var_modelo, width=12, state="readonly",
+                     values=["Todos", "Remoto", "Híbrido", "Presencial"]).pack(side="left")
+        ttk.Label(filtros, text="(aplicado na busca e salvo no perfil)",
+                  foreground="#7c8798").pack(side="left", padx=10)
 
         meio = ttk.Frame(self, padding=(14, 0, 14, 0))
         meio.pack(fill="both", expand=True)
@@ -261,7 +289,43 @@ class App(tk.Tk):
         self.txt.configure(state="disabled")
 
     # ---------------------------------------------------------------- acoes
+    def _preferencias(self) -> tuple:
+        try:
+            perfil = json.loads(agente.PERFIL_PATH.read_text(encoding="utf-8"))
+        except Exception:
+            return "", "", "Todos"
+        loc = (perfil.get("localizacoes") or [{}])[0]
+        remoto = bool(perfil.get("remoto_aceito"))
+        hibrido = bool(perfil.get("hibrido_aceito"))
+        presencial = bool(perfil.get("presencial_aceito"))
+        modelo = "Todos"
+        if remoto and not hibrido and not presencial:
+            modelo = "Remoto"
+        elif hibrido and not remoto and not presencial:
+            modelo = "Híbrido"
+        elif presencial and not remoto and not hibrido:
+            modelo = "Presencial"
+        return loc.get("cidade", ""), loc.get("uf", ""), modelo
+
+    def _salvar_preferencias(self) -> None:
+        try:
+            perfil = json.loads(agente.PERFIL_PATH.read_text(encoding="utf-8"))
+        except Exception:
+            return
+        perfil["localizacoes"] = [{"cidade": self.var_cidade.get().strip(),
+                                   "uf": self.var_uf.get().strip().upper()}]
+        modelo = self.var_modelo.get()
+        perfil["remoto_aceito"] = modelo in ("Todos", "Remoto")
+        perfil["hibrido_aceito"] = modelo in ("Todos", "Híbrido")
+        perfil["presencial_aceito"] = modelo in ("Todos", "Presencial")
+        try:
+            agente.PERFIL_PATH.write_text(json.dumps(perfil, ensure_ascii=False, indent=2),
+                                          encoding="utf-8")
+        except Exception as exc:
+            messagebox.showwarning("Perfil", f"Não consegui salvar o filtro no perfil: {exc}")
+
     def buscar(self):
+        self._salvar_preferencias()
         self.btn_buscar.configure(state="disabled")
         self.lbl_log.config(text="Buscando vagas... isso leva uns 30 segundos.")
         threading.Thread(target=self._buscar_thread, daemon=True).start()
@@ -269,8 +333,11 @@ class App(tk.Tk):
     def _buscar_thread(self):
         buffer = io.StringIO()
         try:
+            args = ArgsBusca(cidade=self.var_cidade.get().strip(),
+                             uf=self.var_uf.get().strip(),
+                             modelo=self.var_modelo.get().lower())
             with contextlib.redirect_stdout(buffer):
-                agente.executar(ArgsBusca())
+                agente.executar(args)
             saida, ok = buffer.getvalue(), True
         except SystemExit as exc:
             saida, ok = str(exc.code or "Busca interrompida."), False
@@ -302,6 +369,7 @@ class App(tk.Tk):
             messagebox.showerror("Importar currículo", str(exc))
             return
         self.recarregar()
+        self.recarregar_filtros()
         messagebox.showinfo(
             "Currículo importado",
             f"{perfil['nome']}\n\n"

@@ -48,6 +48,11 @@ python vagas/agente_vagas.py
 # so as vagas com 75% ou mais, 30 por termo
 python vagas/agente_vagas.py --min 75 --limite 30
 
+# filtrar onde voce quer a vaga e o modelo de trabalho
+python vagas/agente_vagas.py --cidade Garca --uf SP --modelo presencial
+python vagas/agente_vagas.py --cidade Camacari --uf BA --modelo remoto
+python vagas/agente_vagas.py --uf SP --modelo todos          # so o estado
+
 # sem internet, com as 3 vagas de exemplo (para testar a pontuacao)
 python vagas/agente_vagas.py --offline
 ```
@@ -97,6 +102,19 @@ Duas travas evitam falso positivo:
 
 Ajuste os pesos em `perfil.json → pesos`. As lacunas aparecem como **"falta"** no
 painel — é o que estudar antes da entrevista.
+
+### Filtro de local e modelo
+
+No app existe a linha **Onde: [cidade] [UF] [Modelo]**. O que você escolhe ali é
+salvo no perfil e vale para as próximas buscas.
+
+O filtro é eliminatório:
+
+- **Remoto** serve em qualquer cidade — só entra vaga remota.
+- **Presencial/Híbrido** precisa ser na cidade ou UF escolhida.
+- **Todos** aceita os três modelos, mas presencial/híbrido fora da sua região
+  continua descartado.
+- Vaga sem modelo informado não é descartada pelo filtro de modelo.
 
 ## Importar o currículo (qualquer pessoa)
 

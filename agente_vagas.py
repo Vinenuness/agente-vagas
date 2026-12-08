@@ -957,9 +957,56 @@ def gerar_painel(perfil: dict, vagas: list, corte: int) -> Path:
 # ---------------------------------------------------------------------------
 # Comandos
 # ---------------------------------------------------------------------------
+def modelo_vaga(vaga: dict) -> str:
+    texto = norm(vaga.get("modelo", ""))
+    if "remote" in texto or "remoto" in texto:
+        return "remoto"
+    if "hybrid" in texto or "hibrido" in texto:
+        return "hibrido"
+    if "on-site" in texto or "onsite" in texto or "presencial" in texto:
+        return "presencial"
+    return ""
+
+
+def passa_no_local(vaga: dict, perfil: dict) -> bool:
+    """Vaga remota serve em qualquer cidade; presencial/híbrido precisa bater com a escolha."""
+    if modelo_vaga(vaga) == "remoto":
+        return True
+    locais = perfil.get("localizacoes") or []
+    cidades = {norm(l.get("cidade", "")) for l in locais if l.get("cidade")}
+    ufs = {norm(l.get("uf", "")) for l in locais if l.get("uf")}
+    if not cidades and not ufs:
+        return True
+    return norm(vaga.get("cidade", "")) in cidades or norm(vaga.get("uf", "")) in ufs
+
+
+def aplicar_filtros(perfil: dict, args) -> dict:
+    """Aplica cidade/UF e modelo escolhidos na busca por cima do perfil."""
+    cidade = (getattr(args, "cidade", "") or "").strip()
+    uf = (getattr(args, "uf", "") or "").strip().upper()
+    if cidade or uf:
+        perfil["localizacoes"] = [{"cidade": cidade, "uf": uf}]
+
+    modelo = (getattr(args, "modelo", "") or "").strip().lower()
+    mapa = {"remoto": "remoto_aceito", "hibrido": "hibrido_aceito", "presencial": "presencial_aceito"}
+    if modelo in mapa:
+        for chave in mapa.values():
+            perfil[chave] = False
+        perfil[mapa[modelo]] = True
+    elif modelo == "todos":
+        perfil["remoto_aceito"] = perfil["hibrido_aceito"] = perfil["presencial_aceito"] = True
+    return perfil
+
+
 def executar(args) -> None:
-    perfil = carregar_perfil()
+    perfil = aplicar_filtros(carregar_perfil(), args)
     corte = args.min
+    if perfil.get("localizacoes"):
+        loc = perfil["localizacoes"][0]
+        onde = "/".join(x for x in (loc.get("cidade"), loc.get("uf")) if x) or "qualquer lugar"
+        modelos = [m for m, chave in (("remoto", "remoto_aceito"), ("híbrido", "hibrido_aceito"),
+                                      ("presencial", "presencial_aceito")) if perfil.get(chave)]
+        print(f"Filtro: {onde} · {', '.join(modelos) or 'nenhum modelo'}")
     vagas_brutas = []
 
     if args.offline:
@@ -989,12 +1036,22 @@ def executar(args) -> None:
     vagas = deduplicar(vagas_brutas)
     print(f"Total unico: {len(vagas)} vaga(s). Pontuando...\n")
 
-    aprovadas = []
+    filtro_modelo = (getattr(args, "modelo", "") or "").strip().lower()
+    aprovadas, descartadas = [], 0
     for vaga in vagas:
+        modelo = modelo_vaga(vaga)
+        if filtro_modelo in ("remoto", "hibrido", "presencial") and modelo and modelo != filtro_modelo:
+            descartadas += 1
+            continue
+        if not passa_no_local(vaga, perfil):
+            descartadas += 1
+            continue
         avaliacao = pontuar(vaga, perfil)
         vaga["avaliacao"] = avaliacao
         if avaliacao["compatibilidade"] >= corte:
             aprovadas.append(vaga)
+    if descartadas:
+        print(f"{descartadas} vaga(s) descartada(s) pelo filtro de local/modelo.")
 
     aprovadas.sort(key=lambda v: v["avaliacao"]["compatibilidade"], reverse=True)
     for vaga in aprovadas:
@@ -1133,6 +1190,11 @@ def principal() -> None:
     parser.add_argument("--min", type=int, default=65, help="compatibilidade minima em %% (padrao: 65)")
     parser.add_argument("--limite", type=int, default=20, help="vagas por termo de busca (padrao: 20)")
     parser.add_argument("--offline", action="store_true", help="usa as vagas de exemplo, sem internet")
+    parser.add_argument("--cidade", default="", help="cidade onde voce quer a vaga (ex.: Garca)")
+    parser.add_argument("--uf", default="", help="UF da vaga (ex.: SP)")
+    parser.add_argument("--modelo", default="",
+                        choices=["", "todos", "remoto", "hibrido", "presencial"],
+                        help="modelo de trabalho aceito")
     parser.add_argument("--loop", type=float, default=0,
                         help="roda de X em X horas sem parar (ex.: --loop 6)")
     parser.add_argument("--ciclos", type=int, default=0, help=argparse.SUPPRESS)

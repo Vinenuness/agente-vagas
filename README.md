@@ -98,6 +98,26 @@ Duas travas evitam falso positivo:
 Ajuste os pesos em `perfil.json → pesos`. As lacunas aparecem como **"falta"** no
 painel — é o que estudar antes da entrevista.
 
+## Importar o currículo (qualquer pessoa)
+
+No app: **Importar currículo** → escolha o arquivo (PDF, DOCX ou TXT). Ele lê o
+currículo e monta o `perfil.json`:
+
+- nome, e-mail, telefone, LinkedIn, GitHub e portfólio
+- cidade/UF, título profissional, resumo e senioridade
+- habilidades detectadas (nível 3 por padrão — ajuste o que for forte ou fraco)
+- experiências com período e bullets, já com as tags de habilidade
+
+Pelo terminal:
+
+```bash
+python vagas/agente_vagas.py importar-curriculo meu-curriculo.pdf
+```
+
+O perfil anterior vira `perfil.backup.json` e o texto extraído fica em
+`curriculo_original.txt` (ambos fora do git). PDF escaneado como imagem não
+tem texto: nesse caso salve em DOCX ou uma versão com texto selecionável.
+
 ## Instalar em qualquer PC (sem Python)
 
 O `dist/AgenteVagas-1.0.zip` leva o app já compilado:

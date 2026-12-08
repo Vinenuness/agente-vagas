@@ -136,6 +136,7 @@ class App(tk.Tk):
         self.btn_buscar.pack(side="right")
         ttk.Button(topo, text="Abrir painel", command=lambda: abrir(PAINEL)).pack(side="right", padx=6)
         ttk.Button(topo, text="Editar perfil", command=lambda: abrir(agente.PERFIL_PATH)).pack(side="right", padx=6)
+        ttk.Button(topo, text="Importar currículo", command=self.importar_curriculo).pack(side="right", padx=6)
         ttk.Button(topo, text="Busca a cada 4h", command=self.agendar).pack(side="right", padx=6)
 
         meio = ttk.Frame(self, padding=(14, 0, 14, 0))
@@ -285,6 +286,29 @@ class App(tk.Tk):
         else:
             self.lbl_log.config(text="A busca não concluiu.")
             messagebox.showwarning("Busca", saida[-900:] or "sem detalhes")
+
+    def importar_curriculo(self):
+        from tkinter import filedialog
+
+        arquivo = filedialog.askopenfilename(
+            title="Escolha seu currículo",
+            filetypes=[("Currículos", "*.pdf *.docx *.txt *.md"), ("Todos", "*.*")],
+        )
+        if not arquivo:
+            return
+        try:
+            perfil = agente.importar_curriculo_de(arquivo)
+        except Exception as exc:
+            messagebox.showerror("Importar currículo", str(exc))
+            return
+        self.recarregar()
+        messagebox.showinfo(
+            "Currículo importado",
+            f"{perfil['nome']}\n\n"
+            f"{len(perfil['habilidades'])} habilidades · {len(perfil['experiencias'])} experiência(s)\n\n"
+            "Confira o perfil (níveis e cargos) antes de buscar vagas.",
+        )
+        abrir(agente.PERFIL_PATH)
 
     def abrir_vaga(self):
         vaga = self.vaga_selecionada()

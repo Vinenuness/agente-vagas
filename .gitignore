@@ -1,5 +1,7 @@
 # Dados pessoais (nunca versionar)
 perfil.json
+perfil.backup.json
+curriculo_original.txt
 candidaturas.csv
 importadas.json
 

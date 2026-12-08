@@ -1,0 +1,4 @@
+tk=ok
+perfil_modelo=True
+exemplos=True
+base=C:\Users\Vinicius\Desktop\painel-inventario-main\vagas\dist

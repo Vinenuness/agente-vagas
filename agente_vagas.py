@@ -646,7 +646,10 @@ def curriculo_markdown(perfil: dict, vaga: dict, avaliacao: dict) -> str:
     linhas += ["## Experiência profissional", ""]
     for exp in perfil["experiencias"]:
         periodo = " - ".join(p for p in (exp.get("inicio", ""), exp.get("fim", "")) if p)
-        cabecalho = f"**{exp.get('cargo', '')}** | {exp.get('empresa', '')}"
+        partes = [p for p in (exp.get("cargo"), exp.get("empresa")) if p]
+        if not partes:
+            continue
+        cabecalho = "**" + partes[0] + "**" + (" | " + partes[1] if len(partes) > 1 else "")
         if periodo:
             cabecalho += f" ({periodo})"
         linhas += [cabecalho]
@@ -692,9 +695,11 @@ def curriculo_html(perfil: dict, vaga: dict, avaliacao: dict) -> str:
     for exp in perfil["experiencias"]:
         periodo = " – ".join(p for p in (exp.get("inicio", ""), exp.get("fim", "")) if p)
         itens = "".join(f"<li>{esc(b['texto'])}</li>" for b in ordenar_bullets(exp, cobertas))
+        cargo = esc(exp.get("cargo") or "")
+        empresa = esc(exp.get("empresa") or "")
+        titulo_exp = cargo + (f" <span>{empresa}</span>" if empresa else "")
         blocos_exp.append(
-            f"<div class='exp'><h3>{esc(exp.get('cargo', ''))} <span>{esc(exp.get('empresa', ''))}</span>"
-            f"<em>{esc(periodo)}</em></h3><ul>{itens}</ul></div>"
+            f"<div class='exp'><h3>{titulo_exp}<em>{esc(periodo)}</em></h3><ul>{itens}</ul></div>"
         )
 
     formacao = "".join(f"<li>{esc(i)}</li>" for i in perfil.get("formacao", []))
@@ -1071,6 +1076,43 @@ def importar(args) -> None:
     print(f"{len(vagas)} vaga(s) importada(s) de {origem.name}. Total acumulado: {len(todas)}.")
 
 
+def importar_curriculo_de(arquivo: str) -> dict:
+    """Le PDF/DOCX/TXT e (re)escreve o perfil.json a partir do curriculo."""
+    import curriculo_import as ci
+
+    perfil = ci.importar(arquivo, VOCAB)
+    texto = perfil.pop("_texto_original", "")
+
+    if PERFIL_PATH.exists():
+        backup = PERFIL_PATH.with_name("perfil.backup.json")
+        backup.write_text(PERFIL_PATH.read_text(encoding="utf-8"), encoding="utf-8")
+        print(f"Perfil anterior salvo em {backup.name}")
+
+    PERFIL_PATH.write_text(json.dumps(perfil, ensure_ascii=False, indent=2), encoding="utf-8")
+    if texto:
+        (BASE / "curriculo_original.txt").write_text(texto, encoding="utf-8")
+    return perfil
+
+
+def comando_importar_curriculo(args) -> None:
+    try:
+        perfil = importar_curriculo_de(args.arquivo)
+    except Exception as exc:
+        sys.exit(f"Nao consegui ler o curriculo: {exc}")
+
+    print(f"\nPerfil criado a partir de {Path(args.arquivo).name}")
+    print(f"  nome: {perfil['nome']}")
+    print(f"  contato: {perfil['email']} {perfil['telefone']}")
+    print(f"  local: {perfil['localizacoes'][0]}")
+    print(f"  senioridade: {perfil['senioridade']}")
+    print(f"  habilidades ({len(perfil['habilidades'])}): " +
+          ", ".join(h["nome"] for h in perfil["habilidades"][:12]))
+    print(f"  experiencias: {len(perfil['experiencias'])}")
+    for exp in perfil["experiencias"]:
+        print(f"    - {exp['cargo']} | {exp['empresa']} ({exp['inicio']} - {exp['fim']}): {len(exp['bullets'])} bullet(s)")
+    print("\nConfira perfil.json (niveis das habilidades, formacao) e depois rode a busca.")
+
+
 def regerar_painel(args) -> None:
     perfil = carregar_perfil()
     ultimo = RESULTADOS / "ultimo.json"
@@ -1100,11 +1142,16 @@ def principal() -> None:
     p_imp.add_argument("arquivo", help="arquivo .txt com blocos separados por ---")
     p_imp.add_argument("--fonte", default="Importada")
 
+    p_cur = sub.add_parser("importar-curriculo", help="le PDF/DOCX/TXT e monta o perfil.json")
+    p_cur.add_argument("arquivo", help="caminho do curriculo")
+
     sub.add_parser("painel", help="regenera o painel do ultimo resultado")
 
     args = parser.parse_args()
     if args.comando == "importar":
         importar(args)
+    elif args.comando == "importar-curriculo":
+        comando_importar_curriculo(args)
     elif args.comando == "painel":
         regerar_painel(args)
     elif args.loop and args.loop > 0:
